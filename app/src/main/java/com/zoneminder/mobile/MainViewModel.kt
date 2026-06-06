@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.zoneminder.mobile.data.AuthRepository
 import com.zoneminder.mobile.data.EncryptedPrefsTokenStore
 import com.zoneminder.mobile.data.Event
+import com.zoneminder.mobile.data.EventVideoInfo
+import com.zoneminder.mobile.data.Frame
 import com.zoneminder.mobile.data.Monitor
+import com.zoneminder.mobile.data.PtzCapabilities
 import com.zoneminder.mobile.data.ZmApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +27,13 @@ data class AppUiState(
     val watchingMonitor: Monitor? = null,
     val monitors: List<Monitor> = emptyList(),
     val events: List<Event> = emptyList(),
+    val openEvent: Event? = null,
+    val openEventInfo: EventVideoInfo? = null,
+    val openEventFrames: List<Frame> = emptyList(),
+    val openEventLoading: Boolean = false,
+    val openEventError: String? = null,
+    val ptzCapabilities: PtzCapabilities? = null,
+    val ptzError: String? = null,
     val error: String? = null,
     val busy: Boolean = false,
     val authenticated: Boolean = false,
@@ -34,7 +44,7 @@ enum class AppTab { Console, Wall, Events, Settings }
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val httpClient = OkHttpClient.Builder().build()
     private val tokenStore = EncryptedPrefsTokenStore(application)
-    private val api = ZmApi(httpClient)
+    val api = ZmApi(httpClient)
     private val auth = AuthRepository(api, tokenStore)
 
     private val _state = MutableStateFlow(AppUiState())
@@ -107,4 +117,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(error = error.message ?: "Failed to start live stream") }
         }
     }
+
+    fun openEvent(event: Event) {
+        _state.update {
+            it.copy(
+                openEvent = event,
+                openEventInfo = null,
+                openEventFrames = emptyList(),
+                openEventLoading = true,
+                openEventError = null,
+            )
+        }
+        viewModelScope.launch {
+            val baseUrl = _state.value.baseUrl
+            runCatching {
+                val info = auth.withAuth(baseUrl) { token -> api.getEventInfo(baseUrl, token, event.id) }
+                val frames = runCatching {
+                    auth.withAuth(baseUrl) { token -> api.getEventFrames(baseUrl, token, event.id) }
+                }.getOrDefault(emptyList())
+                info to frames
+            }.onSuccess { (info, frames) ->
+                _state.update {
+                    it.copy(openEventInfo = info, openEventFrames = frames, openEventLoading = false)
+                }
+            }.onFailure { error ->
+                // Info can fail (e.g. no video metadata); still allow direct playback attempt.
+                _state.update {
+                    it.copy(openEventLoading = false, openEventError = error.message ?: "Could not load event details")
+                }
+            }
+        }
+    }
+
+    fun closeEvent() = _state.update {
+        it.copy(
+            openEvent = null,
+            openEventInfo = null,
+            openEventFrames = emptyList(),
+            openEventLoading = false,
+            openEventError = null,
+        )
+    }
+
+    fun loadPtzCapabilities(monitorId: Int) {
+        _state.update { it.copy(ptzCapabilities = null, ptzError = null) }
+        viewModelScope.launch {
+            val baseUrl = _state.value.baseUrl
+            runCatching {
+                auth.withAuth(baseUrl) { token -> api.getPtzCapabilities(baseUrl, token, monitorId) }
+            }.onSuccess { caps ->
+                _state.update { it.copy(ptzCapabilities = caps) }
+            }.onFailure { error ->
+                _state.update { it.copy(ptzError = error.message ?: "PTZ unavailable") }
+            }
+        }
+    }
+
+    fun clearPtz() = _state.update { it.copy(ptzCapabilities = null, ptzError = null) }
+
+    fun ptzCommand(monitorId: Int, path: String, speed: Int? = null, durationMs: Int? = null) =
+        viewModelScope.launch {
+            val baseUrl = _state.value.baseUrl
+            runCatching {
+                auth.withAuth(baseUrl) { token ->
+                    api.ptzCommand(baseUrl, token, monitorId, path, speed, durationMs)
+                }
+            }.onFailure { error ->
+                _state.update { it.copy(ptzError = error.message ?: "PTZ command failed") }
+            }
+        }
 }
