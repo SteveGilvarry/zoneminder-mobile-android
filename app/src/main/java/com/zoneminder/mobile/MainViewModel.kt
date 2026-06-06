@@ -21,6 +21,7 @@ data class AppUiState(
     val password: String = "",
     val selectedTab: AppTab = AppTab.Console,
     val selectedMonitor: Monitor? = null,
+    val watchingMonitor: Monitor? = null,
     val monitors: List<Monitor> = emptyList(),
     val events: List<Event> = emptyList(),
     val error: String? = null,
@@ -52,6 +53,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setPassword(value: String) = _state.update { it.copy(password = value) }
     fun selectTab(tab: AppTab) = _state.update { it.copy(selectedTab = tab) }
     fun selectMonitor(monitor: Monitor?) = _state.update { it.copy(selectedMonitor = monitor) }
+    fun openWatch(monitor: Monitor) = _state.update { it.copy(watchingMonitor = monitor) }
+    fun closeWatch() = _state.update { it.copy(watchingMonitor = null) }
 
     fun login() = viewModelScope.launch {
         val snapshot = _state.value

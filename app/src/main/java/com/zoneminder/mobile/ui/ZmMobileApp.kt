@@ -54,6 +54,11 @@ fun ZmMobileApp(viewModel: MainViewModel) {
         return
     }
 
+    state.watchingMonitor?.let { monitor ->
+        MonitorWatchScreen(state.baseUrl, monitor, viewModel)
+        return
+    }
+
     Row(Modifier.fillMaxSize().background(Color(0xFF05070C))) {
         NavigationRail(containerColor = Color(0xFF0A0F16)) {
             AppTab.entries.forEach { tab ->
@@ -76,7 +81,7 @@ fun ZmMobileApp(viewModel: MainViewModel) {
             state.error?.let { ErrorBanner(it) }
             Spacer(Modifier.height(16.dp))
             when (state.selectedTab) {
-                AppTab.Console -> ConsoleScreen(state.monitors, state.events, viewModel::selectMonitor)
+                AppTab.Console -> ConsoleScreen(state.monitors, state.events, viewModel::openWatch)
                 AppTab.Wall -> WallScreen(state.baseUrl, state.monitors, viewModel)
                 AppTab.Events -> EventsScreen(state.events)
                 AppTab.Settings -> SettingsScreen(state.baseUrl)
@@ -149,6 +154,48 @@ private fun WallScreen(baseUrl: String, monitors: List<Monitor>, viewModel: Main
     LazyVerticalGrid(columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(monitors.filter { it.isCapturing }.take(4)) { monitor ->
             StreamTile(baseUrl, monitor, token)
+        }
+    }
+}
+
+@Composable
+private fun MonitorWatchScreen(baseUrl: String, monitor: Monitor, viewModel: MainViewModel) {
+    var token by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(monitor.id) {
+        viewModel.startLive(monitor.id)
+        token = viewModel.accessToken()
+    }
+    Column(Modifier.fillMaxSize().background(Color(0xFF05070C)).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(monitor.name, color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "${monitor.capturing} / ${monitor.recording}",
+                    color = Color(0xFF93A4B8),
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+            Button(onClick = viewModel::closeWatch) { Text("Close") }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
+            if (token != null) {
+                HlsPlayer(
+                    playlistUrl = "${baseUrl.trimEnd('/')}/api/v3/live/${monitor.id}/hls/master.m3u8",
+                    accessToken = token!!,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text("Waiting for token", Modifier.align(Alignment.Center), color = Color.White)
+            }
+        }
+        if (monitor.hasPtz) {
+            Spacer(Modifier.height(16.dp))
+            Text("PTZ", color = Color(0xFF00D4FF), style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Pan/tilt/zoom controls are wired in a later phase.",
+                color = Color(0xFF93A4B8),
+            )
         }
     }
 }
