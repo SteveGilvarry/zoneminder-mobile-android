@@ -54,7 +54,7 @@ class ZmApi(private val httpClient: OkHttpClient) {
 
     suspend fun getEvents(baseUrl: String, token: String, pageSize: Int): Paginated<Event> {
         val json = executeJson(
-            authedRequest(baseUrl, "/api/v3/events?page=1&page_size=$pageSize&sort=start_date_time&direction=desc", token)
+            authedRequest(baseUrl, "/api/v3/events?page=1&page_size=$pageSize&sort=start_time&direction=desc", token)
                 .get()
                 .build(),
         )
