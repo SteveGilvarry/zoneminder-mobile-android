@@ -52,3 +52,43 @@ data class LiveStartResponse(
     val hlsPlaylist: String?,
     val webrtcSignaling: String?,
 )
+
+data class EventVideoInfo(
+    val eventId: Long,
+    val videoCodec: String?,
+    val width: Int,
+    val height: Int,
+    val durationSeconds: Double,
+    val fileSize: Long,
+    val playableDirect: Boolean,
+    val recommendedMode: String,
+) {
+    val prefersHls: Boolean get() = recommendedMode.equals("hls", ignoreCase = true)
+}
+
+data class Frame(
+    val id: Long,
+    val eventId: Long,
+    val frameId: Int,
+    val type: String?,
+    val timeStamp: String?,
+    val delta: Double,
+    val score: Int?,
+) {
+    val isAlarm: Boolean get() = type.equals("Alarm", ignoreCase = true)
+}
+
+data class PtzCapabilities(
+    val monitorId: Int,
+    val name: String,
+    val protocol: String?,
+    val canPan: Boolean,
+    val canTilt: Boolean,
+    val canMoveCon: Boolean,
+    val canMoveDiag: Boolean,
+    val canZoom: Boolean,
+    val canZoomCon: Boolean,
+    val canFocus: Boolean,
+) {
+    val canMove: Boolean get() = canPan || canTilt
+}
