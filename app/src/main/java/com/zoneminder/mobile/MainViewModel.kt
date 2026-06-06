@@ -130,21 +130,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             val baseUrl = _state.value.baseUrl
-            runCatching {
-                val info = auth.withAuth(baseUrl) { token -> api.getEventInfo(baseUrl, token, event.id) }
-                val frames = runCatching {
-                    auth.withAuth(baseUrl) { token -> api.getEventFrames(baseUrl, token, event.id) }
-                }.getOrDefault(emptyList())
-                info to frames
-            }.onSuccess { (info, frames) ->
-                _state.update {
-                    it.copy(openEventInfo = info, openEventFrames = frames, openEventLoading = false)
-                }
-            }.onFailure { error ->
-                // Info can fail (e.g. no video metadata); still allow direct playback attempt.
-                _state.update {
-                    it.copy(openEventLoading = false, openEventError = error.message ?: "Could not load event details")
-                }
+            // /info is best-effort: the backend returns 500/404 for some events even when the
+            // direct video.mp4 exists, so a failure here must not block playback or show an error.
+            val info = runCatching {
+                auth.withAuth(baseUrl) { token -> api.getEventInfo(baseUrl, token, event.id) }
+            }.getOrNull()
+            val frames = runCatching {
+                auth.withAuth(baseUrl) { token -> api.getEventFrames(baseUrl, token, event.id) }
+            }.getOrDefault(emptyList())
+            _state.update {
+                it.copy(openEventInfo = info, openEventFrames = frames, openEventLoading = false)
             }
         }
     }

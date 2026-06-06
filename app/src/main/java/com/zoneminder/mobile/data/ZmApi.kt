@@ -105,7 +105,7 @@ class ZmApi(private val httpClient: OkHttpClient) {
         "${baseUrl.trimEnd('/')}/api/v3/monitors/$monitorId/snapshot?token=$token"
 
     fun eventVideoUrl(baseUrl: String, eventId: Long, token: String): String =
-        "${baseUrl.trimEnd('/')}/api/v3/events/$eventId/video?token=$token"
+        "${baseUrl.trimEnd('/')}/api/v3/events/$eventId/stream/video.mp4?token=$token"
 
     fun eventStreamPlaylistUrl(baseUrl: String, eventId: Long): String =
         "${baseUrl.trimEnd('/')}/api/v3/events/$eventId/stream/playlist.m3u8"
