@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -28,7 +29,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
@@ -42,7 +48,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -83,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.zoneminder.mobile.AppTab
+import com.zoneminder.mobile.WallMode
 import com.zoneminder.mobile.MainViewModel
 import com.zoneminder.mobile.data.Event
 import com.zoneminder.mobile.data.Frame
@@ -115,6 +125,12 @@ fun ZmMobileApp(viewModel: MainViewModel) {
         return
     }
 
+    if (state.editingLayout) {
+        BackHandler { viewModel.closeLayoutEditor() }
+        CustomLayoutEditorScreen(viewModel)
+        return
+    }
+
     // Wide screens (tablets, sw>=600dp) get a left navigation rail; phones keep the bottom bar.
     val wide = LocalConfiguration.current.screenWidthDp >= 600
 
@@ -128,6 +144,10 @@ fun ZmMobileApp(viewModel: MainViewModel) {
                 Header(
                     subtitle = state.baseUrl,
                     busy = state.busy,
+                    showLayout = state.selectedTab == AppTab.Console,
+                    wallMode = state.wallMode,
+                    onSetMode = viewModel::setWallMode,
+                    onEditLayout = viewModel::openLayoutEditor,
                     onRefresh = viewModel::refreshOperatorData,
                     onLogout = viewModel::logout,
                 )
@@ -203,7 +223,16 @@ private fun ZmNavRail(selected: AppTab, onSelect: (AppTab) -> Unit) {
 }
 
 @Composable
-private fun Header(subtitle: String, busy: Boolean, onRefresh: () -> Unit, onLogout: () -> Unit) {
+private fun Header(
+    subtitle: String,
+    busy: Boolean,
+    showLayout: Boolean,
+    wallMode: WallMode,
+    onSetMode: (WallMode) -> Unit,
+    onEditLayout: () -> Unit,
+    onRefresh: () -> Unit,
+    onLogout: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -219,6 +248,30 @@ private fun Header(subtitle: String, busy: Boolean, onRefresh: () -> Unit, onLog
         if (busy) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Zm.cyan, strokeWidth = 2.dp)
             Spacer(Modifier.width(4.dp))
+        }
+        if (showLayout) {
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Filled.Dashboard, "Layout", tint = if (wallMode == WallMode.Custom) Zm.cyan else Zm.muted)
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Auto layout") },
+                        leadingIcon = { if (wallMode == WallMode.Auto) Icon(Icons.Filled.Check, null) },
+                        onClick = { onSetMode(WallMode.Auto); menuOpen = false },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Custom layout") },
+                        leadingIcon = { if (wallMode == WallMode.Custom) Icon(Icons.Filled.Check, null) },
+                        onClick = { onSetMode(WallMode.Custom); menuOpen = false },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Edit custom layout…") },
+                        onClick = { menuOpen = false; onEditLayout() },
+                    )
+                }
+            }
         }
         IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "Refresh", tint = Zm.muted) }
         IconButton(onClick = onLogout) { Icon(Icons.Filled.Logout, "Logout", tint = Zm.muted) }
@@ -246,6 +299,7 @@ private fun mediaAspect(rotationDegrees: Float): Float {
 
 @Composable
 private fun ConsoleWall(baseUrl: String, monitors: List<Monitor>, viewModel: MainViewModel, fitAll: Boolean) {
+    val state by viewModel.state.collectAsState()
     var token by remember { mutableStateOf<String?>(null) }
     val live = monitors.filter { it.isCapturing }
     LaunchedEffect(monitors) {
@@ -256,8 +310,16 @@ private fun ConsoleWall(baseUrl: String, monitors: List<Monitor>, viewModel: Mai
         EmptyState(Icons.Filled.Videocam, "No live monitors")
         return
     }
-    // 2D slicing-tree wall: places a tall portrait beside a stacked column, etc., filling the screen
-    // far better than a fixed grid while keeping every camera's true aspect.
+    when (state.wallMode) {
+        WallMode.Auto -> AutoWall(baseUrl, live, token, viewModel)
+        WallMode.Custom -> CustomWall(baseUrl, monitors, state.customRows.ifEmpty { live.map { it.id }.chunked(2) }, token, viewModel)
+    }
+}
+
+/** 2D slicing-tree wall: places a tall portrait beside a stacked column, etc., filling the screen
+ *  far better than a fixed grid while keeping every camera's true aspect. */
+@Composable
+private fun AutoWall(baseUrl: String, live: List<Monitor>, token: String?, viewModel: MainViewModel) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val placements = WallLayout.optimal(
             aspects = live.map { mediaAspect(it.rotationDegrees) },
@@ -270,6 +332,119 @@ private fun ConsoleWall(baseUrl: String, monitors: List<Monitor>, viewModel: Mai
                 Modifier.offset(p.x.dp, p.y.dp).size(p.width.dp, p.height.dp),
                 fill = false,
             ) { viewModel.openWatch(m) }
+        }
+    }
+}
+
+/** Custom splits: equal-height rows, each split into equal-width cells, filling the screen. */
+@Composable
+private fun CustomWall(baseUrl: String, monitors: List<Monitor>, rows: List<List<Int>>, token: String?, viewModel: MainViewModel) {
+    val valid = rows.map { row -> row.filter { id -> monitors.any { it.id == id } } }.filter { it.isNotEmpty() }
+    if (valid.isEmpty()) { EmptyState(Icons.Filled.Videocam, "Empty layout"); return }
+    val gap = 6.dp
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        valid.forEach { row ->
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                row.forEach { id ->
+                    monitors.firstOrNull { it.id == id }?.let { m ->
+                        StreamTile(baseUrl, m, token, Modifier.fillMaxHeight().weight(1f), fill = false) {
+                            viewModel.openWatch(m)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Custom layout editor
+
+/** Editor for the custom wall layout: rows of equal-width cells, each assigned a camera. Mirrors
+ *  the iOS editor — add/remove rows, set columns per row, pick the camera for each cell. */
+@Composable
+private fun CustomLayoutEditorScreen(viewModel: MainViewModel) {
+    val state by viewModel.state.collectAsState()
+    val monitors = state.monitors
+    val rows = state.customRows
+
+    fun update(transform: (MutableList<MutableList<Int>>) -> Unit) {
+        val mutable = rows.map { it.toMutableList() }.toMutableList()
+        transform(mutable)
+        viewModel.setCustomRows(mutable.map { it.toList() })
+    }
+
+    Column(Modifier.fillMaxSize().background(Zm.void)) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = viewModel::closeLayoutEditor) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Zm.text)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("Custom layout", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = viewModel::closeLayoutEditor) { Text("Done", color = Zm.cyan) }
+        }
+        SectionHeader("Rows", Modifier.padding(horizontal = 16.dp))
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            itemsIndexed(rows) { rIdx, row ->
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Zm.surface).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Row ${rIdx + 1}", color = Zm.text, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { update { if (it[rIdx].size > 1) it[rIdx].removeAt(it[rIdx].lastIndex) } }) {
+                            Icon(Icons.Filled.Remove, "Fewer columns", tint = Zm.muted)
+                        }
+                        Text("${row.size}", color = Zm.text, fontFamily = Zm.mono)
+                        IconButton(onClick = { update { it[rIdx].add(monitors.firstOrNull()?.id ?: 0) } }) {
+                            Icon(Icons.Filled.Add, "More columns", tint = Zm.muted)
+                        }
+                        IconButton(onClick = { update { it.removeAt(rIdx) } }) {
+                            Icon(Icons.Filled.Delete, "Delete row", tint = Zm.crimson)
+                        }
+                    }
+                    row.forEachIndexed { cIdx, id ->
+                        CameraPickerRow(cIdx, id, monitors) { newId -> update { it[rIdx][cIdx] = newId } }
+                    }
+                }
+            }
+            item {
+                TextButton(onClick = { update { it.add(mutableListOf(monitors.firstOrNull()?.id ?: 0)) } }) {
+                    Icon(Icons.Filled.Add, null, tint = Zm.cyan)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add row", color = Zm.cyan)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraPickerRow(cIdx: Int, id: Int, monitors: List<Monitor>, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val name = monitors.firstOrNull { it.id == id }?.name ?: "Unassigned"
+    Box {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Zm.voidHi)
+                .clickable { open = true }.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Cell ${cIdx + 1}", color = Zm.faint, fontFamily = Zm.mono, fontSize = 11.sp)
+            Spacer(Modifier.weight(1f))
+            Text(name, color = Zm.text, fontFamily = Zm.mono, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            monitors.forEach { m ->
+                DropdownMenuItem(text = { Text(m.name) }, onClick = { onPick(m.id); open = false })
+            }
         }
     }
 }

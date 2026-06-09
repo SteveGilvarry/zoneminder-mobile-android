@@ -37,9 +37,14 @@ data class AppUiState(
     val error: String? = null,
     val busy: Boolean = false,
     val authenticated: Boolean = false,
+    val wallMode: WallMode = WallMode.Auto,
+    /** Custom layout: rows of monitor ids (equal-height rows, equal-width cells). */
+    val customRows: List<List<Int>> = emptyList(),
+    val editingLayout: Boolean = false,
 )
 
 enum class AppTab { Console, Events, Settings }
+enum class WallMode { Auto, Custom }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val httpClient = OkHttpClient.Builder().build()
@@ -47,7 +52,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val api = ZmApi(httpClient)
     private val auth = AuthRepository(api, tokenStore)
 
-    private val _state = MutableStateFlow(AppUiState())
+    // Non-sensitive layout prefs (mode + custom rows), persisted across launches.
+    private val layoutPrefs = application.getSharedPreferences("zm_layout", android.content.Context.MODE_PRIVATE)
+
+    private val _state = MutableStateFlow(
+        AppUiState(
+            wallMode = runCatching { WallMode.valueOf(layoutPrefs.getString("mode", "Auto")!!) }.getOrDefault(WallMode.Auto),
+            customRows = decodeRows(layoutPrefs.getString("customRows", "") ?: ""),
+        )
+    )
     val state: StateFlow<AppUiState> = _state.asStateFlow()
 
     init {
@@ -57,6 +70,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (restored) refreshOperatorData()
         }
     }
+
+    // MARK: - Wall layout
+
+    fun setWallMode(mode: WallMode) {
+        layoutPrefs.edit().putString("mode", mode.name).apply()
+        _state.update { it.copy(wallMode = mode) }
+    }
+
+    fun openLayoutEditor() = _state.update {
+        it.copy(editingLayout = true, customRows = it.customRows.ifEmpty { seedRows(it.monitors) })
+    }
+    fun closeLayoutEditor() = _state.update { it.copy(editingLayout = false) }
+
+    fun setCustomRows(rows: List<List<Int>>) {
+        layoutPrefs.edit().putString("customRows", encodeRows(rows)).apply()
+        _state.update { it.copy(customRows = rows) }
+    }
+
+    /** Seed a custom layout from current monitors, two per row. */
+    private fun seedRows(monitors: List<Monitor>): List<List<Int>> =
+        monitors.map { it.id }.chunked(2)
+
+    private fun encodeRows(rows: List<List<Int>>): String =
+        rows.joinToString(";") { it.joinToString(",") }
+
+    private fun decodeRows(s: String): List<List<Int>> =
+        if (s.isBlank()) emptyList()
+        else s.split(";").map { row -> row.split(",").mapNotNull { it.toIntOrNull() } }.filter { it.isNotEmpty() }
 
     fun setBaseUrl(value: String) = _state.update { it.copy(baseUrl = value.trim()) }
     fun setUsername(value: String) = _state.update { it.copy(username = value) }
