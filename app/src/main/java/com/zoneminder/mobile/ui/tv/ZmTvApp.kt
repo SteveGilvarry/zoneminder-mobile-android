@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -46,6 +48,7 @@ import com.zoneminder.mobile.MainViewModel
 import com.zoneminder.mobile.data.Monitor
 import com.zoneminder.mobile.streaming.HlsPlayer
 import com.zoneminder.mobile.ui.WallLayout
+import com.zoneminder.mobile.ui.friendlyError
 import com.zoneminder.mobile.ui.theme.Zm
 
 private fun aspectOf(m: Monitor): Float {
@@ -71,6 +74,10 @@ fun ZmTvApp(viewModel: MainViewModel) {
 @Composable
 private fun TvLogin(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsState()
+    val usernameFocus = remember { FocusRequester() }
+    // Focus the first field on entry so the leanback on-screen keyboard appears immediately —
+    // remote-only text entry is otherwise impossible (the field never gets focus).
+    LaunchedEffect(Unit) { usernameFocus.requestFocus() }
     Column(
         Modifier.fillMaxSize().background(Zm.void).padding(64.dp),
         verticalArrangement = Arrangement.Center,
@@ -80,7 +87,7 @@ private fun TvLogin(viewModel: MainViewModel) {
         Text("Live Wall", color = Zm.muted, fontSize = 18.sp)
         Spacer(Modifier.height(24.dp))
         OutlinedTextField(state.username, viewModel::setUsername, label = { Text("Username") },
-            singleLine = true, modifier = Modifier.width(520.dp))
+            singleLine = true, modifier = Modifier.width(520.dp).focusRequester(usernameFocus))
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(state.password, viewModel::setPassword, label = { Text("Password") },
             singleLine = true, visualTransformation = PasswordVisualTransformation(),
@@ -91,7 +98,7 @@ private fun TvLogin(viewModel: MainViewModel) {
         }
         state.error?.let {
             Spacer(Modifier.height(12.dp))
-            Text(it, color = Zm.amber, fontFamily = Zm.mono, fontSize = 13.sp)
+            Text(friendlyError(it), color = Zm.amber, fontFamily = Zm.mono, fontSize = 13.sp)
         }
     }
 }
