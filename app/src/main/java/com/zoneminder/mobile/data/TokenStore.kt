@@ -12,10 +12,21 @@ data class StoredSession(
     val refreshToken: String,
 )
 
+/**
+ * Credentials persisted on-device so the app can silently re-authenticate when the (deliberately
+ * short-lived) refresh token expires — the backend is a stateless REST API and keeps no sessions.
+ */
+data class StoredCredentials(
+    val username: String,
+    val password: String,
+)
+
 interface TokenStore {
     suspend fun load(): StoredSession?
     suspend fun save(session: StoredSession)
     suspend fun clear()
+    suspend fun saveCredentials(credentials: StoredCredentials)
+    suspend fun loadCredentials(): StoredCredentials?
 }
 
 class EncryptedPrefsTokenStore(context: Context) : TokenStore {
@@ -37,7 +48,22 @@ class EncryptedPrefsTokenStore(context: Context) : TokenStore {
             .apply()
     }
 
+    override suspend fun saveCredentials(credentials: StoredCredentials) = withContext(Dispatchers.IO) {
+        prefs().edit()
+            .putString("cred_username", credentials.username)
+            .putString("cred_password", credentials.password)
+            .apply()
+    }
+
+    override suspend fun loadCredentials(): StoredCredentials? = withContext(Dispatchers.IO) {
+        val prefs = prefs()
+        val user = prefs.getString("cred_username", null) ?: return@withContext null
+        val pass = prefs.getString("cred_password", null) ?: return@withContext null
+        StoredCredentials(user, pass)
+    }
+
     override suspend fun clear() = withContext(Dispatchers.IO) {
+        // Clears tokens *and* stored credentials (full sign-out).
         prefs().edit().clear().apply()
     }
 

@@ -30,6 +30,9 @@ data class Monitor(
     val isCapturing: Boolean get() = capturing != "None"
     val isEnabled: Boolean get() = enabled == 1
     val hasPtz: Boolean get() = controllable == 1
+
+    /** Display rotation in degrees parsed from `orientation` (e.g. "ROTATE_90" -> 90f). */
+    val rotationDegrees: Float get() = orientation.filter { it.isDigit() }.toFloatOrNull() ?: 0f
 }
 
 data class Event(
@@ -43,8 +46,18 @@ data class Event(
     val alarmFrames: Int,
     val maxScore: Int?,
     val archived: Int,
-    val orientation: String,
-)
+    val orientation: String?,
+) {
+    /**
+     * Display rotation in degrees from the event's own recorded `orientation` (e.g. "Rotate90"
+     * -> 90f). Events are stored un-rotated, so this drives playback rotation. Nullable so a
+     * missing value never breaks decoding.
+     */
+    val rotationDegrees: Float get() = (orientation ?: "").filter { it.isDigit() }.toFloatOrNull() ?: 0f
+
+    /** Useful label: ZoneMinder names many events "New Event" — fall back to the id then. */
+    val displayName: String get() = if (name.isBlank() || name == "New Event") "Event $id" else name
+}
 
 data class LiveStartResponse(
     val monitorId: Int,

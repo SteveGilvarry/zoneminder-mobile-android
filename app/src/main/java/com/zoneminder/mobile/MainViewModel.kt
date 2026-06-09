@@ -39,7 +39,7 @@ data class AppUiState(
     val authenticated: Boolean = false,
 )
 
-enum class AppTab { Console, Wall, Events, Settings }
+enum class AppTab { Console, Events, Settings }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val httpClient = OkHttpClient.Builder().build()
@@ -90,9 +90,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val baseUrl = _state.value.baseUrl
         _state.update { it.copy(busy = true, error = null) }
         runCatching {
-            val monitors = auth.withAuth(baseUrl) { token -> api.getMonitors(baseUrl, token).items }
-            val events = auth.withAuth(baseUrl) { token -> api.getEvents(baseUrl, token, pageSize = 30).items }
-            monitors to events
+            // Retry transient failures (cold-launch network not ready, etc.) so a single hiccup
+            // doesn't strand the user on "Refresh failed"; auth-expiry breaks out immediately.
+            var attempt = 0
+            while (true) {
+                try {
+                    val monitors = auth.withAuth(baseUrl) { token -> api.getMonitors(baseUrl, token).items }
+                    val events = auth.withAuth(baseUrl) { token -> api.getEvents(baseUrl, token, pageSize = 30).items }
+                    return@runCatching monitors to events
+                } catch (e: Throwable) {
+                    if (isAuthExpiry(e) || attempt >= 2) throw e
+                    attempt++
+                    kotlinx.coroutines.delay(600L * attempt)
+                }
+            }
+            @Suppress("UNREACHABLE_CODE") error("unreachable")
         }.onSuccess { (monitors, events) ->
             _state.update {
                 it.copy(
@@ -103,18 +115,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }.onFailure { error ->
-            _state.update { it.copy(busy = false, error = error.message ?: "Refresh failed") }
+            // A persisted session whose tokens have expired can't be refreshed: drop it and show
+            // the login screen rather than stranding the operator on an empty console.
+            if (isAuthExpiry(error)) {
+                auth.logout()
+                _state.update { AppUiState(baseUrl = it.baseUrl) }
+            } else {
+                _state.update { it.copy(busy = false, error = error.message ?: "Refresh failed") }
+            }
         }
     }
 
+    /** True when an error means the stored session is dead (expired/invalid tokens). */
+    private fun isAuthExpiry(error: Throwable): Boolean {
+        val m = error.message.orEmpty()
+        return Regex("\\b(401|unauthor|forbidden|token)", RegexOption.IGNORE_CASE).containsMatchIn(m)
+    }
+
     suspend fun accessToken(): String? = auth.currentAccessToken()
+
+    fun monitorName(id: Int): String? = _state.value.monitors.firstOrNull { it.id == id }?.name
 
     fun startLive(monitorId: Int) = viewModelScope.launch {
         val baseUrl = _state.value.baseUrl
         runCatching {
             auth.withAuth(baseUrl) { token -> api.startLive(baseUrl, token, monitorId) }
         }.onFailure { error ->
-            _state.update { it.copy(error = error.message ?: "Failed to start live stream") }
+            // A stream that's already running for this monitor is fine — the backend returns a
+            // CONFLICT and we just reuse the existing session, so don't surface it as an error.
+            val msg = error.message.orEmpty()
+            val alreadyRunning = msg.contains("CONFLICT", ignoreCase = true) ||
+                msg.contains("already exists", ignoreCase = true)
+            if (!alreadyRunning) {
+                _state.update { it.copy(error = error.message ?: "Failed to start live stream") }
+            }
         }
     }
 
