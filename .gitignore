@@ -6,3 +6,7 @@ local.properties
 *.iml
 .DS_Store
 api/generated/
+
+# Local secrets — never commit (server hosts, credentials, tokens)
+.env
+.env.local
