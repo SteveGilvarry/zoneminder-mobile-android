@@ -12,7 +12,7 @@
   <img alt="Media3" src="https://img.shields.io/badge/Media3%20ExoPlayer-FF6F00?style=for-the-badge&logo=googleplay&logoColor=white">
 </p>
 <p>
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg?style=flat-square"></a>
+  <a href="#license"><img alt="License: AGPL-3.0 or Commercial" src="https://img.shields.io/badge/License-AGPL--3.0%20%7C%20Commercial-blue?style=flat-square"></a>
   <img alt="Last commit" src="https://img.shields.io/github/last-commit/SteveGilvarry/zoneminder-mobile-android?style=flat-square&logo=git&logoColor=white&color=3DDC84">
   <img alt="Top language" src="https://img.shields.io/github/languages/top/SteveGilvarry/zoneminder-mobile-android?style=flat-square&color=7F52FF">
   <img alt="Code size" src="https://img.shields.io/github/languages/code-size/SteveGilvarry/zoneminder-mobile-android?style=flat-square">
@@ -57,4 +57,7 @@ Generated clients are intentionally not trusted directly. Run `scripts/generate-
 
 ## License
 
-Licensed under the **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later), matching `zm_api` / ZoneMinder. See [LICENSE](LICENSE).
+**Dual-licensed**, matching [`zm_api`](https://github.com/SteveGilvarry/zm-api):
+
+- 🆓 **Open source — [AGPL-3.0](LICENSE).** Free to use, modify, and self-host. If you run a modified version as a network service, the AGPL requires you to publish your changes.
+- 💼 **Commercial.** For embedding this client in a closed-source product, or shipping a modified version without the AGPL's source-sharing obligation, a commercial license is available. Contact the maintainer to enquire.
