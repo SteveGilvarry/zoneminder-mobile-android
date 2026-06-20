@@ -1,4 +1,28 @@
-# zm-mobile-android
+<div align="center">
+
+# 📹 ZoneMinder Mobile · Android
+
+### Native Android tablet client for [ZoneMinder](https://zoneminder.com) — Kotlin, Jetpack Compose, and HLS-first streaming.
+
+<p>
+  <img alt="Android" src="https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white">
+  <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white">
+  <img alt="Material 3" src="https://img.shields.io/badge/Material%203-6750A4?style=for-the-badge&logo=materialdesign&logoColor=white">
+  <img alt="Media3" src="https://img.shields.io/badge/Media3%20ExoPlayer-FF6F00?style=for-the-badge&logo=googleplay&logoColor=white">
+</p>
+<p>
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg?style=flat-square"></a>
+  <img alt="Last commit" src="https://img.shields.io/github/last-commit/SteveGilvarry/zoneminder-mobile-android?style=flat-square&logo=git&logoColor=white&color=3DDC84">
+  <img alt="Top language" src="https://img.shields.io/github/languages/top/SteveGilvarry/zoneminder-mobile-android?style=flat-square&color=7F52FF">
+  <img alt="Code size" src="https://img.shields.io/github/languages/code-size/SteveGilvarry/zoneminder-mobile-android?style=flat-square">
+  <img alt="Stars" src="https://img.shields.io/github/stars/SteveGilvarry/zoneminder-mobile-android?style=flat-square&logo=github&color=yellow">
+  <img alt="Issues" src="https://img.shields.io/github/issues/SteveGilvarry/zoneminder-mobile-android?style=flat-square">
+</p>
+
+</div>
+
+---
 
 Native Android tablet app for ZoneMinder, built against the same `zm_api` REST API used by `zm-dashboard`.
 
@@ -30,3 +54,7 @@ Default API base URL is `http://zoneminder.local:8080`. The debug network securi
 ## Codegen
 
 Generated clients are intentionally not trusted directly. Run `scripts/generate-client.sh` after installing `openapi-generator-cli`; generated code should stay behind `com.zoneminder.mobile.data.ZmApi`.
+
+## License
+
+Licensed under the **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later), matching `zm_api` / ZoneMinder. See [LICENSE](LICENSE).
